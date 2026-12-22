@@ -13,7 +13,10 @@ import {
   createContact,
   createTech,
   downloadJson,
+  moveAccount,
   moveTech,
+  reorderAccounts,
+  sortAccounts,
   parseImport,
   slug,
   toPeerFile,
@@ -286,6 +289,21 @@ export function App() {
         onAdd={() => {
           closeMenus();
           setDialog({ kind: "add-account" });
+        }}
+        onMove={(id, direction) => {
+          update((draft) => {
+            draft.accounts = moveAccount(draft.accounts, id, direction);
+          });
+        }}
+        onReorder={(fromId, toId) => {
+          update((draft) => {
+            draft.accounts = reorderAccounts(draft.accounts, fromId, toId);
+          });
+        }}
+        onSort={(direction) => {
+          update((draft) => {
+            draft.accounts = sortAccounts(draft.accounts, direction);
+          });
         }}
         onFilter={(next) => {
           setFilter(next);

@@ -576,6 +576,35 @@ export function createTech(pillar: string, category: string, technology: string,
   };
 }
 
+export function moveAccount(accounts: Account[], id: string, direction: -1 | 1): Account[] {
+  const index = accounts.findIndex((account) => account.id === id);
+  const target = index + direction;
+  if (index < 0 || target < 0 || target >= accounts.length) return accounts;
+  const next = accounts.slice();
+  const [account] = next.splice(index, 1);
+  next.splice(target, 0, account);
+  return next;
+}
+
+export function reorderAccounts(accounts: Account[], fromId: string, toId: string): Account[] {
+  if (fromId === toId) return accounts;
+  const from = accounts.findIndex((account) => account.id === fromId);
+  const to = accounts.findIndex((account) => account.id === toId);
+  if (from < 0 || to < 0) return accounts;
+  const next = accounts.slice();
+  const [account] = next.splice(from, 1);
+  next.splice(to, 0, account);
+  return next;
+}
+
+export function sortAccounts(accounts: Account[], direction: "asc" | "desc"): Account[] {
+  const factor = direction === "asc" ? 1 : -1;
+  return accounts.slice().sort((a, b) => {
+    const byName = a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+    return factor * byName || a.id.localeCompare(b.id);
+  });
+}
+
 export function moveTech(rows: Tech[], id: string, direction: -1 | 1): Tech[] {
   const index = rows.findIndex((row) => row.id === id);
   if (index < 0) return rows;
