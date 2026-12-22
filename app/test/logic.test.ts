@@ -5,8 +5,11 @@ import {
   blankCatalog,
   contactsForTech,
   groupRows,
+  moveAccount,
   parseImport,
   parseStatus,
+  reorderAccounts,
+  sortAccounts,
   summarize,
   toPeerFile,
   visibleRows,
@@ -96,6 +99,32 @@ assert.ok(tied.every((contact) => contact.techTags.some((tag) => tag.toLowerCase
 
 const bad = parseImport({ hello: "nope" });
 assert.equal(bad.kind, "error");
+
+const named = ["Cedar", "Alpha", "Beta"].map((name, index) => ({
+  ...account,
+  id: name.toLowerCase(),
+  name,
+  shortName: name.slice(0, 3),
+  contacts: [],
+  rows: [],
+}));
+assert.deepEqual(
+  sortAccounts(named, "asc").map((item) => item.name),
+  ["Alpha", "Beta", "Cedar"],
+);
+assert.deepEqual(
+  sortAccounts(named, "desc").map((item) => item.name),
+  ["Cedar", "Beta", "Alpha"],
+);
+assert.deepEqual(
+  moveAccount(named, "alpha", -1).map((item) => item.id),
+  ["alpha", "cedar", "beta"],
+);
+assert.deepEqual(moveAccount(named, "cedar", -1).map((item) => item.id), ["cedar", "alpha", "beta"]);
+assert.deepEqual(
+  reorderAccounts(named, "beta", "cedar").map((item) => item.id),
+  ["beta", "cedar", "alpha"],
+);
 
 const check = pipelineCheck(account.rows);
 assert.equal(check.covered, 27);

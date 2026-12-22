@@ -1,5 +1,5 @@
-import { Logo, Mark } from "./icons";
-import { IconPlus } from "./icons";
+import { useEffect, useState } from "react";
+import { IconChevron, IconPlus, Logo, Mark } from "./icons";
 import { STATUS_LABEL, STATUS_ORDER, summarize } from "../logic";
 import type { Account, Filter, Status } from "../types";
 
@@ -18,6 +18,9 @@ export function Sidebar({
   onRename,
   onSelect,
   onAdd,
+  onMove,
+  onReorder,
+  onSort,
   filter,
   onFilter,
 }: {
@@ -27,14 +30,37 @@ export function Sidebar({
   onRename: (name: string) => void;
   onSelect: (id: string) => void;
   onAdd: () => void;
+  onMove: (id: string, direction: -1 | 1) => void;
+  onReorder: (fromId: string, toId: string) => void;
+  onSort: (direction: "asc" | "desc") => void;
   filter: Filter;
   onFilter: (filter: Filter) => void;
 }) {
+  const [sortOpen, setSortOpen] = useState(false);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
   const active = accounts.find((account) => account.id === activeId) ?? accounts[0];
   const summary = summarize(active?.rows ?? []);
   const denom = Math.max(1, summary.total - summary.declined);
   const installedPct = (summary.installed / denom) * 100;
   const pursuitPct = (summary.pursuit / denom) * 100;
+
+  useEffect(() => {
+    if (!sortOpen) return;
+    function onPointer(event: PointerEvent) {
+      const target = event.target;
+      if (target instanceof Element && target.closest("[data-account-sort]")) return;
+      setSortOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setSortOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [sortOpen]);
 
   return (
     <aside className="sidebar">
@@ -53,24 +79,105 @@ export function Sidebar({
       />
       <div className="kicker">
         Accounts
-        <button className="icon-btn" type="button" aria-label="Add account" onClick={onAdd}>
-          <IconPlus size={15} />
-        </button>
+        <span className="kicker-actions" data-account-sort>
+          <button
+            className="text-btn sort-az"
+            type="button"
+            aria-label="Sort accounts"
+            aria-expanded={sortOpen}
+            onClick={() => setSortOpen((open) => !open)}
+          >
+            AZ
+          </button>
+          <button className="icon-btn" type="button" aria-label="Add account" onClick={onAdd}>
+            <IconPlus size={15} />
+          </button>
+          {sortOpen && (
+            <div className="popover account-sort" role="menu">
+              <button
+                className="menu-item"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onSort("asc");
+                  setSortOpen(false);
+                }}
+              >
+                Name, A to Z
+              </button>
+              <button
+                className="menu-item"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onSort("desc");
+                  setSortOpen(false);
+                }}
+              >
+                Name, Z to A
+              </button>
+            </div>
+          )}
+        </span>
       </div>
       <div className="account-list">
-        {accounts.map((account) => (
-          <button
+        {accounts.map((account, index) => (
+          <div
             key={account.id}
-            type="button"
-            className={account.id === activeId ? "account is-active" : "account"}
-            onClick={() => onSelect(account.id)}
+            className={`account-row${account.id === activeId ? " is-active" : ""}${dragOverId === account.id ? " is-drop" : ""}`}
+            onDragOver={(event) => {
+              if (!event.dataTransfer.types.includes("text/account-id")) return;
+              event.preventDefault();
+              setDragOverId(account.id);
+            }}
+            onDragLeave={() => setDragOverId((current) => (current === account.id ? null : current))}
+            onDrop={(event) => {
+              const fromId = event.dataTransfer.getData("text/account-id");
+              if (!fromId) return;
+              event.preventDefault();
+              setDragOverId(null);
+              onReorder(fromId, account.id);
+            }}
           >
-            <Mark hsl={account.brandPrimary} letters={account.shortName} />
-            <span className="account-copy">
-              <div className="account-short">{account.shortName}</div>
-              <div className="account-full">{account.name}</div>
-            </span>
-          </button>
+            <button
+              type="button"
+              className="account"
+              draggable
+              aria-label={`${account.name}. Drag to reorder.`}
+              onClick={() => onSelect(account.id)}
+              onDragStart={(event) => {
+                event.dataTransfer.setData("text/account-id", account.id);
+                event.dataTransfer.effectAllowed = "move";
+              }}
+              onDragEnd={() => setDragOverId(null)}
+            >
+              <Mark hsl={account.brandPrimary} letters={account.shortName} />
+              <span className="account-copy">
+                <div className="account-short">{account.shortName}</div>
+                <div className="account-full">{account.name}</div>
+              </span>
+            </button>
+            <div className="account-moves">
+              <button
+                className="icon-btn"
+                type="button"
+                aria-label={`Move ${account.name} up`}
+                disabled={index === 0}
+                onClick={() => onMove(account.id, -1)}
+              >
+                <IconChevron direction="up" />
+              </button>
+              <button
+                className="icon-btn"
+                type="button"
+                aria-label={`Move ${account.name} down`}
+                disabled={index === accounts.length - 1}
+                onClick={() => onMove(account.id, 1)}
+              >
+                <IconChevron direction="down" />
+              </button>
+            </div>
+          </div>
         ))}
       </div>
       {active && (

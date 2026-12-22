@@ -74,6 +74,15 @@ export function IconDownload({ size = 16 }: IconProps) {
   );
 }
 
+export function IconChevron({ size = 14, direction }: IconProps & { direction: "up" | "down" }) {
+  const path = direction === "up" ? "M6 14.2 12 8.2l6 6" : "M6 9.8 12 15.8l6-6";
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d={path} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function IconPlus({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
