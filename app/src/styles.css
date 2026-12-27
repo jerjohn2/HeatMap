@@ -136,6 +136,53 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   color: #1a6eb5;
 }
 .sidebar .sort-az:hover { background: rgba(18, 32, 51, 0.06); }
+.segment-all, .segment-clear {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: #1a6eb5;
+}
+.segment-clear { height: 22px; padding: 0 6px; border-radius: 6px; }
+.sidebar .segment-clear:hover { background: rgba(18, 32, 51, 0.06); }
+.segment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px 4px;
+  max-height: 148px;
+  overflow: auto;
+}
+.segment-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--sidebar-ink);
+}
+.segment-option input { accent-color: #1a6eb5; flex: none; }
+.segment-option span:nth-of-type(1) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.segment-option .legend-count { margin-left: auto; }
+.segment-option.is-checked { background: rgba(26, 110, 181, 0.12); }
+.segment-empty { margin: 4px 8px 8px; color: var(--sidebar-muted); font-size: 12px; }
+.account-heat + .account-heat { margin-top: 28px; }
+.account-heat.is-active .account-heat-head { background: rgba(26, 110, 181, 0.08); }
+.account-heat-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+}
+.account-heat-head h2 { margin: 0; font-size: 16px; }
+.account-heat-head p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.person-account { color: var(--faint); font-size: 12px; margin-top: 2px; }
 .account-list {
   overflow: auto;
   padding: 0 8px;

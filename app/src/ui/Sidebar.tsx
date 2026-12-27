@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { IconChevron, IconPlus, Logo, Mark } from "./icons";
 import { STATUS_LABEL, STATUS_ORDER, summarize } from "../logic";
-import type { Account, Filter, Status } from "../types";
+import type { Account, Filter, Status, Tech } from "../types";
 
 const LEGEND_FILTER: Record<Status, Filter> = {
   installed: "installed",
@@ -14,7 +14,12 @@ const LEGEND_FILTER: Record<Status, Filter> = {
 export function Sidebar({
   workspaceName,
   accounts,
+  rows,
   activeId,
+  segments,
+  selectedSegments,
+  onToggleSegment,
+  onClearSegments,
   onRename,
   onSelect,
   onAdd,
@@ -26,7 +31,12 @@ export function Sidebar({
 }: {
   workspaceName: string;
   accounts: Account[];
+  rows: Tech[];
   activeId: string;
+  segments: { segment: string; count: number }[];
+  selectedSegments: string[];
+  onToggleSegment: (segment: string) => void;
+  onClearSegments: () => void;
   onRename: (name: string) => void;
   onSelect: (id: string) => void;
   onAdd: () => void;
@@ -38,8 +48,7 @@ export function Sidebar({
 }) {
   const [sortOpen, setSortOpen] = useState(false);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
-  const active = accounts.find((account) => account.id === activeId) ?? accounts[0];
-  const summary = summarize(active?.rows ?? []);
+  const summary = summarize(rows);
   const denom = Math.max(1, summary.total - summary.declined);
   const installedPct = (summary.installed / denom) * 100;
   const pursuitPct = (summary.pursuit / denom) * 100;
@@ -77,6 +86,32 @@ export function Sidebar({
         value={workspaceName}
         onChange={(event) => onRename(event.target.value.slice(0, 80))}
       />
+      <div className="kicker">
+        Segments
+        {selectedSegments.length > 0 ? (
+          <button className="text-btn segment-clear" type="button" onClick={onClearSegments}>
+            Show all
+          </button>
+        ) : (
+          <span className="segment-all">All</span>
+        )}
+      </div>
+      <div className="segment-list" role="group" aria-label="Filter by segment">
+        {segments.map((choice) => {
+          const checked = selectedSegments.includes(choice.segment);
+          return (
+            <label key={choice.segment} className={checked ? "segment-option is-checked" : "segment-option"}>
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => onToggleSegment(choice.segment)}
+              />
+              <span title={choice.segment}>{choice.segment}</span>
+              <span className="legend-count">{choice.count}</span>
+            </label>
+          );
+        })}
+      </div>
       <div className="kicker">
         Accounts
         <span className="kicker-actions" data-account-sort>
@@ -121,6 +156,7 @@ export function Sidebar({
         </span>
       </div>
       <div className="account-list">
+        {accounts.length === 0 && <p className="segment-empty">No accounts in the selected segments.</p>}
         {accounts.map((account, index) => (
           <div
             key={account.id}
@@ -180,8 +216,7 @@ export function Sidebar({
           </div>
         ))}
       </div>
-      {active && (
-        <div className="legend-block">
+      <div className="legend-block">
           <div className="kicker" style={{ padding: "4px 6px 6px" }}>
             Legend
           </div>
@@ -210,7 +245,6 @@ export function Sidebar({
             </p>
           </div>
         </div>
-      )}
     </aside>
   );
 }

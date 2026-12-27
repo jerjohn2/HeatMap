@@ -8,16 +8,17 @@ import { Sidebar } from "./ui/Sidebar";
 import {
   GROUPS,
   LEVELS,
-  activeAccount,
+  accountSegment,
+  accountsInSegments,
   createAccount,
   createContact,
   createTech,
   downloadJson,
-  moveAccount,
   moveTech,
   reorderAccounts,
   sortAccounts,
   parseImport,
+  segmentChoices,
   slug,
   toPeerFile,
   visibleRows,
@@ -27,7 +28,7 @@ import type { Account, Contact, Filter, TabId, Tech, Workspace } from "./types";
 
 type DialogState =
   | null
-  | { kind: "add-tech"; pillar: string }
+  | { kind: "add-tech"; pillar: string; accountId: string }
   | { kind: "add-account" }
   | { kind: "add-person" }
   | { kind: "message"; title: string; body: string }
@@ -40,7 +41,11 @@ type DialogState =
       run: () => void;
     };
 
-type DrawerState = null | { kind: "tech"; id: string } | { kind: "contact"; id: string } | { kind: "account" };
+type DrawerState =
+  | null
+  | { kind: "tech"; id: string; accountId: string }
+  | { kind: "contact"; id: string; accountId: string }
+  | { kind: "account" };
 
 const PRESETS: { id: Filter; label: string; dots: Array<"installed" | "pursuit" | "blocked" | "declined" | "open"> }[] = [
   { id: "all", label: "Full catalog", dots: ["installed", "pursuit", "open", "blocked", "declined"] },
@@ -58,7 +63,7 @@ export function App() {
   const [filter, setFilter] = useState<Filter>("all");
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
-  const [statusMenu, setStatusMenu] = useState<{ id: string; top: number; left: number } | null>(null);
+  const [statusMenu, setStatusMenu] = useState<{ id: string; accountId: string; top: number; left: number } | null>(null);
   const [dataOpen, setDataOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [gearOpen, setGearOpen] = useState(false);
@@ -68,7 +73,10 @@ export function App() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const importRef = useRef<(text: string, filename: string) => void>(() => {});
 
-  const account = activeAccount(workspace);
+  const selectedSegments = ui.segments.filter((segment) => segmentChoices(workspace.accounts).some((choice) => choice.segment === segment));
+  const filtering = selectedSegments.length > 0;
+  const scope = filtering ? accountsInSegments(workspace.accounts, selectedSegments) : workspace.accounts;
+  const account = scope.find((item) => item.id === workspace.activeAccountId) ?? scope[0] ?? null;
 
   const update = useCallback((fn: (draft: Workspace) => void) => {
     setWorkspace((prev) => {
@@ -79,10 +87,10 @@ export function App() {
     });
   }, []);
 
-  const patchAccount = useCallback(
-    (fn: (account: Account) => void) => {
+  const patchAccountById = useCallback(
+    (id: string, fn: (account: Account) => void) => {
       update((draft) => {
-        const current = draft.accounts.find((item) => item.id === draft.activeAccountId);
+        const current = draft.accounts.find((item) => item.id === id);
         if (current) fn(current);
       });
     },
@@ -99,8 +107,12 @@ export function App() {
   }, [account]);
 
   useEffect(() => {
+    if (filtering && tab === "heat" && account && scope.length > 1) {
+      document.getElementById(`heat-${account.id}`)?.scrollIntoView({ block: "start" });
+      return;
+    }
     canvasRef.current?.scrollTo(0, 0);
-  }, [account?.id, tab]);
+  }, [account?.id, tab, filtering, scope.length]);
 
   useEffect(() => {
     function onPointer(event: PointerEvent) {
@@ -216,20 +228,20 @@ export function App() {
     setStatusMenu(null);
   }
 
-  function openStatus(id: string, anchor: HTMLElement) {
+  function openStatus(accountId: string, id: string, anchor: HTMLElement) {
     const rect = anchor.getBoundingClientRect();
     const width = 240;
     const left = Math.min(window.innerWidth - width - 12, Math.max(12, rect.right - width));
     const estimated = 320;
     const top = rect.bottom + estimated > window.innerHeight ? Math.max(8, rect.top - estimated) : rect.bottom + 6;
-    setStatusMenu({ id, top, left });
+    setStatusMenu({ id, accountId, top, left });
     setDataOpen(false);
     setTeamOpen(false);
     setGearOpen(false);
   }
 
-  function patchTech(id: string, partial: Partial<Tech>) {
-    patchAccount((current) => {
+  function patchTech(accountId: string, id: string, partial: Partial<Tech>) {
+    patchAccountById(accountId, (current) => {
       const row = current.rows.find((item) => item.id === id);
       if (!row) return;
       Object.assign(row, partial);
@@ -237,8 +249,8 @@ export function App() {
     });
   }
 
-  function patchContact(id: string, partial: Partial<Contact>) {
-    patchAccount((current) => {
+  function patchContact(accountId: string, id: string, partial: Partial<Contact>) {
+    patchAccountById(accountId, (current) => {
       const person = current.contacts.find((item) => item.id === id);
       if (!person) return;
       Object.assign(person, partial);
@@ -246,7 +258,15 @@ export function App() {
     });
   }
 
-  if (!account) {
+  function toggleSegment(segment: string) {
+    setUi((prev) => {
+      const current = prev.segments.filter((item) => segmentChoices(workspace.accounts).some((choice) => choice.segment === item));
+      const segments = current.includes(segment) ? current.filter((item) => item !== segment) : [...current, segment];
+      return { ...prev, segments };
+    });
+  }
+
+  if (!workspace.accounts.length) {
     return (
       <div className="empty-state" style={{ margin: 40 }}>
         <h3>No accounts yet</h3>
@@ -268,18 +288,35 @@ export function App() {
     );
   }
 
-  const tech = drawer?.kind === "tech" ? account.rows.find((row) => row.id === drawer.id) ?? null : null;
-  const contact = drawer?.kind === "contact" ? account.contacts.find((person) => person.id === drawer.id) ?? null : null;
-  const menuTech = statusMenu ? account.rows.find((row) => row.id === statusMenu.id) : null;
-  const shown = visibleRows(account.rows, filter, tab === "heat" ? query : "");
-  const sponsors = account.contacts.filter((person) => person.managementLevel === "C-Level" || person.group === "executive-sponsors");
+  const listedAccounts = filtering ? scope : workspace.accounts;
+  const viewAccounts = filtering ? scope : account ? [account] : [];
+  const summaryRows = viewAccounts.flatMap((item) => item.rows);
+  const people = viewAccounts.flatMap((item) =>
+    item.contacts.map((person) => ({
+      ...person,
+      accountId: item.id,
+      accountName: item.shortName || item.name,
+    })),
+  );
+  const showAccount = filtering && viewAccounts.length > 1;
+  const drawerAccount = drawer && drawer.kind !== "account" ? workspace.accounts.find((item) => item.id === drawer.accountId) ?? account : account;
+  const tech = drawer?.kind === "tech" ? drawerAccount?.rows.find((row) => row.id === drawer.id) ?? null : null;
+  const contact = drawer?.kind === "contact" ? drawerAccount?.contacts.find((person) => person.id === drawer.id) ?? null : null;
+  const menuAccount = statusMenu ? workspace.accounts.find((item) => item.id === statusMenu.accountId) ?? null : null;
+  const menuTech = menuAccount && statusMenu ? menuAccount.rows.find((row) => row.id === statusMenu.id) ?? null : null;
+  const sponsors = people.filter((person) => person.managementLevel === "C-Level" || person.group === "executive-sponsors");
 
   return (
     <div className={ui.compact ? "app compact" : "app"}>
       <Sidebar
         workspaceName={workspace.name}
-        accounts={workspace.accounts}
-        activeId={account.id}
+        accounts={listedAccounts}
+        rows={summaryRows}
+        activeId={account?.id ?? ""}
+        segments={segmentChoices(workspace.accounts)}
+        selectedSegments={selectedSegments}
+        onToggleSegment={toggleSegment}
+        onClearSegments={() => setUi((prev) => ({ ...prev, segments: [] }))}
         filter={filter}
         onRename={(name) => update((draft) => void (draft.name = name || "Account command center"))}
         onSelect={(id) => {
@@ -292,7 +329,11 @@ export function App() {
         }}
         onMove={(id, direction) => {
           update((draft) => {
-            draft.accounts = moveAccount(draft.accounts, id, direction);
+            const visible = filtering ? accountsInSegments(draft.accounts, selectedSegments) : draft.accounts;
+            const index = visible.findIndex((item) => item.id === id);
+            const neighbor = visible[index + direction];
+            if (!neighbor) return;
+            draft.accounts = reorderAccounts(draft.accounts, id, neighbor.id);
           });
         }}
         onReorder={(fromId, toId) => {
@@ -313,11 +354,11 @@ export function App() {
       <div className="main">
         <header className="topbar">
           <div className="identity">
-            <Mark hsl={account.brandPrimary} letters={account.shortName} />
+            {account && !showAccount ? <Mark hsl={account.brandPrimary} letters={account.shortName} /> : null}
             <div>
-              <h1>{account.name}</h1>
+              <h1>{!account ? "No accounts in this view" : showAccount ? `${scope.length} accounts` : account.name}</h1>
               <p>
-                {account.segment || "Account"}
+                {showAccount ? selectedSegments.join(", ") : filtering ? selectedSegments.join(", ") : account?.segment || "Account"}
                 <span className={saveState === "saved" ? "save-ok" : "save-bad"}>
                   {" "}
                   · {saveState === "saved" ? "Saved locally in this browser" : "Couldn't save in this browser"}
@@ -342,10 +383,11 @@ export function App() {
               {teamOpen && (
                 <div className="popover">
                   <div className="menu-note">
-                    {account.contacts.length} people · {sponsors.filter((person) => person.managementLevel === "C-Level").length} at C-level
+                    {people.length} people · {sponsors.filter((person) => person.managementLevel === "C-Level").length} at C-level
+                    {showAccount ? ` · ${viewAccounts.length} accounts` : ""}
                   </div>
                   {GROUPS.map((group) => {
-                    const count = account.contacts.filter((person) => person.group === group.id).length;
+                    const count = people.filter((person) => person.group === group.id).length;
                     if (!count) return null;
                     return (
                       <button
@@ -442,7 +484,7 @@ export function App() {
               </button>
               {dataOpen && (
                 <div className="popover wide">
-                  <button className="menu-item" type="button" onClick={() => downloadJson(`${slug(account.shortName)}-heatmap.json`, toPeerFile(account))}>
+                  <button className="menu-item" type="button" disabled={!account} onClick={() => account && downloadJson(`${slug(account.shortName)}-heatmap.json`, toPeerFile(account))}>
                     Export this account
                   </button>
                   <button
@@ -503,10 +545,10 @@ export function App() {
               Heat Map
             </button>
             <button className={tab === "contacts" ? "tab is-active" : "tab"} type="button" onClick={() => setTab("contacts")}>
-              Contact Sheet <span className="count-pill">{account.contacts.length}</span>
+              Contact Sheet <span className="count-pill">{people.length}</span>
             </button>
             <button className={tab === "map" ? "tab is-active" : "tab"} type="button" onClick={() => setTab("map")}>
-              Relationship Map <span className="count-pill">{account.contacts.length}</span>
+              Relationship Map <span className="count-pill">{people.length}</span>
             </button>
           </div>
           {tab === "heat" && (
@@ -530,61 +572,85 @@ export function App() {
           )}
         </div>
         <div className="canvas" ref={canvasRef}>
-          {tab === "heat" && (
-            <HeatMap
-              allRows={account.rows}
-              rows={shown}
-              activeId={tech?.id ?? null}
-              onOpen={(id) => {
-                setDrawer({ kind: "tech", id });
-                closeMenus();
-              }}
-              onStatus={openStatus}
-              onAdd={(pillar) => {
-                closeMenus();
-                setDialog({ kind: "add-tech", pillar });
-              }}
-            />
+          {tab === "heat" && viewAccounts.length === 0 && (
+            <div className="empty-state">
+              <h3>No accounts in these segments</h3>
+              <p>Choose another segment, or show every account again.</p>
+              <button className="primary" type="button" onClick={() => setUi((prev) => ({ ...prev, segments: [] }))}>
+                Show all segments
+              </button>
+            </div>
           )}
+          {tab === "heat" &&
+            viewAccounts.map((item) => (
+              <section key={item.id} id={`heat-${item.id}`} className={showAccount && item.id === account?.id ? "account-heat is-active" : "account-heat"}>
+                {showAccount && (
+                  <header className="account-heat-head">
+                    <Mark hsl={item.brandPrimary} letters={item.shortName} />
+                    <div>
+                      <h2>{item.name}</h2>
+                      <p>{accountSegment(item)}</p>
+                    </div>
+                  </header>
+                )}
+                <HeatMap
+                  allRows={item.rows}
+                  rows={visibleRows(item.rows, filter, query)}
+                  activeId={drawer?.kind === "tech" && drawer.accountId === item.id ? tech?.id ?? null : null}
+                  onOpen={(id) => {
+                    setDrawer({ kind: "tech", id, accountId: item.id });
+                    closeMenus();
+                  }}
+                  onStatus={(id, anchor) => openStatus(item.id, id, anchor)}
+                  onAdd={(pillar) => {
+                    closeMenus();
+                    setDialog({ kind: "add-tech", pillar, accountId: item.id });
+                  }}
+                />
+              </section>
+            ))}
           {tab === "contacts" && (
             <ContactSheet
-              contacts={account.contacts}
+              contacts={people}
               query={query}
-              onOpen={(id) => setDrawer({ kind: "contact", id })}
-              onRelationship={(id, status) => patchContact(id, { relationshipStatus: status })}
-              onAdd={() => setDialog({ kind: "add-person" })}
+              showAccount={showAccount}
+              onOpen={(id, accountId) => setDrawer({ kind: "contact", id, accountId })}
+              onRelationship={(id, accountId, status) => patchContact(accountId, id, { relationshipStatus: status })}
+              onAdd={() => account && setDialog({ kind: "add-person" })}
             />
           )}
           {tab === "map" && (
             <RelationshipMap
-              contacts={account.contacts}
+              contacts={people}
               query={query}
+              showAccount={showAccount}
               activeId={contact?.id ?? null}
-              onOpen={(id) => setDrawer({ kind: "contact", id })}
+              onOpen={(id, accountId) => setDrawer({ kind: "contact", id, accountId })}
             />
           )}
         </div>
       </div>
 
-      {drawer && (drawer.kind === "account" || tech || contact) && (
+      {drawer && drawerAccount && (drawer.kind === "account" || tech || contact) && (
         <Drawer
-          account={account}
+          account={drawerAccount}
           tech={tech}
           contact={contact}
           mode={drawer.kind}
           onClose={() => setDrawer(null)}
-          onTech={(partial) => tech && patchTech(tech.id, partial)}
-          onContact={(partial) => contact && patchContact(contact.id, partial)}
-          onAccount={(partial) => patchAccount((current) => Object.assign(current, partial))}
+          onTech={(partial) => drawer.kind === "tech" && tech && patchTech(drawer.accountId, tech.id, partial)}
+          onContact={(partial) => drawer.kind === "contact" && contact && patchContact(drawer.accountId, contact.id, partial)}
+          onAccount={(partial) => patchAccountById(drawerAccount.id, (current) => Object.assign(current, partial))}
           onMove={(direction) => {
-            if (!tech) return;
-            patchAccount((current) => {
+            if (drawer.kind !== "tech" || !tech) return;
+            patchAccountById(drawer.accountId, (current) => {
               current.rows = moveTech(current.rows, tech.id, direction);
             });
           }}
           onDeleteTech={() => {
-            if (!tech) return;
+            if (drawer.kind !== "tech" || !tech) return;
             const name = tech.technology;
+            const accountId = drawer.accountId;
             setDialog({
               kind: "confirm",
               title: `Delete ${name}?`,
@@ -592,7 +658,7 @@ export function App() {
               confirmLabel: "Delete",
               danger: true,
               run: () => {
-                patchAccount((current) => {
+                patchAccountById(accountId, (current) => {
                   current.rows = current.rows.filter((row) => row.id !== tech.id);
                 });
                 setDrawer(null);
@@ -600,8 +666,9 @@ export function App() {
             });
           }}
           onDeleteContact={() => {
-            if (!contact) return;
+            if (drawer.kind !== "contact" || !contact) return;
             const name = contact.name;
+            const accountId = drawer.accountId;
             setDialog({
               kind: "confirm",
               title: `Remove ${name}?`,
@@ -609,7 +676,7 @@ export function App() {
               confirmLabel: "Remove",
               danger: true,
               run: () => {
-                patchAccount((current) => {
+                patchAccountById(accountId, (current) => {
                   current.contacts = current.contacts.filter((person) => person.id !== contact.id);
                 });
                 setDrawer(null);
@@ -627,20 +694,20 @@ export function App() {
             }
             setDialog({
               kind: "confirm",
-              title: `Delete ${account.name}?`,
+              title: `Delete ${drawerAccount.name}?`,
               body: "The account and its edits leave this browser. Other accounts stay.",
               confirmLabel: "Delete account",
               danger: true,
               run: () => {
                 update((draft) => {
-                  draft.accounts = draft.accounts.filter((item) => item.id !== account.id);
+                  draft.accounts = draft.accounts.filter((item) => item.id !== drawerAccount.id);
                   draft.activeAccountId = draft.accounts[0]?.id ?? "";
                 });
                 setDrawer(null);
               },
             });
           }}
-          onOpenContact={(id) => setDrawer({ kind: "contact", id })}
+          onOpenContact={(id) => drawerAccount && setDrawer({ kind: "contact", id, accountId: drawerAccount.id })}
         />
       )}
 
@@ -649,7 +716,7 @@ export function App() {
           tech={menuTech}
           top={statusMenu.top}
           left={statusMenu.left}
-          onChange={(partial) => patchTech(menuTech.id, partial)}
+          onChange={(partial) => statusMenu && patchTech(statusMenu.accountId, menuTech.id, partial)}
           onClose={() => setStatusMenu(null)}
         />
       )}
@@ -685,17 +752,23 @@ export function App() {
       {dialog?.kind === "add-tech" && (
         <AddTechDialog
           pillar={dialog.pillar}
-          categories={unique(account.rows.filter((row) => row.pillar === dialog.pillar).map((row) => row.category))}
+          categories={unique(
+            (workspace.accounts.find((item) => item.id === dialog.accountId)?.rows ?? [])
+              .filter((row) => row.pillar === dialog.pillar)
+              .map((row) => row.category),
+          )}
           onClose={() => setDialog(null)}
           onCreate={(pillar, category, technology) => {
-            const row = createTech(pillar, category, technology, account.rows);
-            patchAccount((current) => {
+            const target = workspace.accounts.find((item) => item.id === dialog.accountId);
+            if (!target) return;
+            const row = createTech(pillar, category, technology, target.rows);
+            patchAccountById(target.id, (current) => {
               const last = current.rows.reduce((index, item, itemIndex) => (item.pillar === pillar ? itemIndex : index), -1);
               if (last < 0) current.rows.push(row);
               else current.rows.splice(last + 1, 0, row);
             });
             setDialog(null);
-            setDrawer({ kind: "tech", id: row.id });
+            setDrawer({ kind: "tech", id: row.id, accountId: target.id });
             setTab("heat");
           }}
         />
@@ -704,10 +777,15 @@ export function App() {
         <AddAccountDialog
           onClose={() => setDialog(null)}
           onCreate={(name, segment, copyCatalog) => {
-            const created = createAccount(name, segment, copyCatalog ? account.rows : [], workspace.accounts.length);
+            const created = createAccount(name, segment, copyCatalog && account ? account.rows : [], workspace.accounts.length);
             update((draft) => {
               draft.accounts.push(created);
               draft.activeAccountId = created.id;
+            });
+            const createdSegment = accountSegment(created);
+            setUi((prev) => {
+              if (!prev.segments.length || prev.segments.includes(createdSegment)) return prev;
+              return { ...prev, segments: [...prev.segments, createdSegment] };
             });
             setDialog(null);
             setTab("heat");
@@ -720,9 +798,10 @@ export function App() {
           onClose={() => setDialog(null)}
           onCreate={(name, title, group, level) => {
             const person = createContact({ name, title, group, managementLevel: level });
-            patchAccount((current) => current.contacts.push(person));
+            if (!account) return;
+            patchAccountById(account.id, (current) => current.contacts.push(person));
             setDialog(null);
-            setDrawer({ kind: "contact", id: person.id });
+            setDrawer({ kind: "contact", id: person.id, accountId: account.id });
             setTab("contacts");
           }}
         />

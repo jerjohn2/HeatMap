@@ -285,7 +285,7 @@ export function contactsForTech(contacts: Contact[], tech: Tech): Contact[] {
   );
 }
 
-export function sortContacts(contacts: Contact[]): Contact[] {
+export function sortContacts<T extends Contact>(contacts: T[]): T[] {
   return contacts.slice().sort((a, b) => {
     const level = (LEVEL_RANK[a.managementLevel] ?? 9) - (LEVEL_RANK[b.managementLevel] ?? 9);
     if (level !== 0) return level;
@@ -595,6 +595,30 @@ export function reorderAccounts(accounts: Account[], fromId: string, toId: strin
   const [account] = next.splice(from, 1);
   next.splice(to, 0, account);
   return next;
+}
+
+export const UNSPECIFIED_SEGMENT = "Unspecified";
+
+export function accountSegment(account: Pick<Account, "segment">): string {
+  const segment = account.segment.trim();
+  return segment || UNSPECIFIED_SEGMENT;
+}
+
+export function segmentChoices(accounts: Account[]): { segment: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const account of accounts) {
+    const segment = accountSegment(account);
+    counts.set(segment, (counts.get(segment) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: "base" }))
+    .map(([segment, count]) => ({ segment, count }));
+}
+
+export function accountsInSegments(accounts: Account[], segments: string[]): Account[] {
+  if (!segments.length) return accounts;
+  const chosen = new Set(segments);
+  return accounts.filter((account) => chosen.has(accountSegment(account)));
 }
 
 export function sortAccounts(accounts: Account[], direction: "asc" | "desc"): Account[] {
