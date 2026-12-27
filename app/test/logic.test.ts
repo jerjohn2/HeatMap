@@ -5,10 +5,13 @@ import {
   blankCatalog,
   contactsForTech,
   groupRows,
+  accountSegment,
+  accountsInSegments,
   moveAccount,
   parseImport,
   parseStatus,
   reorderAccounts,
+  segmentChoices,
   sortAccounts,
   summarize,
   toPeerFile,
@@ -125,6 +128,34 @@ assert.deepEqual(
   reorderAccounts(named, "beta", "cedar").map((item) => item.id),
   ["beta", "cedar", "alpha"],
 );
+
+const higher = {
+  ...account,
+  id: "higher",
+  name: "Alpha University",
+  segment: "Higher education",
+  contacts: [],
+  rows: account.rows.map((row) => ({ ...row, status: "open" as const, horizonDays: null, competitor: "", notes: "" })),
+};
+const unspecified = { ...account, id: "blank", name: "Open System", segment: "  ", contacts: [], rows: [] };
+assert.equal(accountSegment(account), "Healthcare — Academic Cancer Center");
+assert.equal(accountSegment(unspecified), "Unspecified");
+assert.deepEqual(
+  segmentChoices([account, higher, unspecified]).map((item) => item.segment),
+  ["Healthcare — Academic Cancer Center", "Higher education", "Unspecified"],
+);
+assert.deepEqual(accountsInSegments([account, higher, unspecified], []).map((item) => item.id), ["msk", "higher", "blank"]);
+assert.deepEqual(accountsInSegments([account, higher, unspecified], ["Higher education"]).map((item) => item.id), ["higher"]);
+assert.deepEqual(
+  accountsInSegments([account, higher, unspecified], ["Healthcare — Academic Cancer Center", "Unspecified"]).map((item) => item.id),
+  ["msk", "blank"],
+);
+const healthcare = accountsInSegments([account, higher], ["Healthcare — Academic Cancer Center"]);
+assert.equal(visibleRows(healthcare.flatMap((item) => item.rows), "pursuit", "").length, 12);
+const combined = accountsInSegments([account, higher], ["Healthcare — Academic Cancer Center", "Higher education"]);
+assert.equal(visibleRows(combined.flatMap((item) => item.rows), "installed", "").length, 15);
+assert.equal(visibleRows(combined.flatMap((item) => item.rows), "pursuit", "aci").length, 1);
+assert.equal(visibleRows(combined.flatMap((item) => item.rows), "open", "aci").length, 1);
 
 const check = pipelineCheck(account.rows);
 assert.equal(check.covered, 27);

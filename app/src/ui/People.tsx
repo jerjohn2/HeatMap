@@ -13,17 +13,21 @@ import type { Contact } from "../types";
 
 type SortKey = "name" | "title" | "group" | "level";
 
+type ListedContact = Contact & { accountId?: string; accountName?: string };
+
 export function ContactSheet({
   contacts,
   query,
+  showAccount,
   onOpen,
   onRelationship,
   onAdd,
 }: {
-  contacts: Contact[];
+  contacts: ListedContact[];
   query: string;
-  onOpen: (id: string) => void;
-  onRelationship: (id: string, status: string) => void;
+  showAccount: boolean;
+  onOpen: (id: string, accountId: string) => void;
+  onRelationship: (id: string, accountId: string, status: string) => void;
   onAdd: () => void;
 }) {
   const [sort, setSort] = useState<SortKey>("level");
@@ -91,6 +95,7 @@ export function ContactSheet({
                     Level
                   </button>
                 </th>
+                {showAccount && <th>Account</th>}
                 <th>Relationship</th>
                 <th>Email</th>
               </tr>
@@ -98,10 +103,11 @@ export function ContactSheet({
             <tbody>
               {rows.map((contact) => {
                 const href = mailto(contact.email);
+                const accountId = contact.accountId ?? "";
                 return (
-                  <tr key={contact.id}>
+                  <tr key={`${accountId}:${contact.id}`}>
                     <td>
-                      <button className="sort-btn person-name" type="button" onClick={() => onOpen(contact.id)}>
+                      <button className="sort-btn person-name" type="button" onClick={() => onOpen(contact.id, accountId)}>
                         {contact.name}
                       </button>
                     </td>
@@ -110,12 +116,13 @@ export function ContactSheet({
                     </td>
                     <td>{groupLabel(contact.group)}</td>
                     <td>{contact.managementLevel}</td>
+                    {showAccount && <td>{contact.accountName}</td>}
                     <td>
                       <select
                         className={`rel rel-${contact.relationshipStatus}`}
                         aria-label={`Relationship for ${contact.name}`}
                         value={contact.relationshipStatus}
-                        onChange={(event) => onRelationship(contact.id, event.target.value)}
+                        onChange={(event) => onRelationship(contact.id, accountId, event.target.value)}
                       >
                         {optionsWithCurrent(RELATIONSHIPS, contact.relationshipStatus).map((item) => (
                           <option key={item.id} value={item.id}>
@@ -147,20 +154,22 @@ export function ContactSheet({
 export function RelationshipMap({
   contacts,
   query,
+  showAccount,
   activeId,
   onOpen,
 }: {
-  contacts: Contact[];
+  contacts: ListedContact[];
   query: string;
+  showAccount: boolean;
   activeId: string | null;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, accountId: string) => void;
 }) {
   const [level, setLevel] = useState("all");
   const filtered = contacts.filter((contact) => {
     if (level !== "all" && contact.managementLevel !== level) return false;
     return matchesContactQuery(contact, query);
   });
-  const groups = new Map<string, Contact[]>();
+  const groups = new Map<string, ListedContact[]>();
   for (const contact of sortContacts(filtered)) {
     const list = groups.get(contact.group) ?? [];
     list.push(contact);
@@ -208,16 +217,17 @@ export function RelationshipMap({
               </header>
               {groups.get(group)?.map((contact) => (
                 <button
-                  key={contact.id}
+                  key={`${contact.accountId ?? ""}:${contact.id}`}
                   type="button"
                   className={contact.id === activeId ? "person-card is-open" : "person-card"}
-                  onClick={() => onOpen(contact.id)}
+                  onClick={() => onOpen(contact.id, contact.accountId ?? "")}
                 >
                   <div className="person-top">
                     <strong>{contact.name}</strong>
                     <span className="level">{contact.managementLevel}</span>
                   </div>
                   <div className="person-title">{contact.title}</div>
+                  {showAccount && contact.accountName ? <div className="person-account">{contact.accountName}</div> : null}
                   <span className={`rel rel-${contact.relationshipStatus}`}>{relationshipLabel(contact.relationshipStatus)}</span>
                   <div style={{ marginTop: 8 }}>
                     {contact.techTags.slice(0, 3).map((tag) => (

@@ -5,6 +5,7 @@ import type { RawFile, Workspace } from "./types";
 export type UiPrefs = {
   theme: "dark" | "light";
   compact: boolean;
+  segments: string[];
 };
 
 export function seedWorkspace(): Workspace {
@@ -36,14 +37,18 @@ export function saveWorkspace(workspace: Workspace): boolean {
 export function loadUi(): UiPrefs {
   try {
     const raw = localStorage.getItem(UI_KEY);
-    if (!raw) return { theme: "dark", compact: false };
+    if (!raw) return { theme: "dark", compact: false, segments: [] };
     const parsed = JSON.parse(raw) as Partial<UiPrefs>;
+    const segments = Array.isArray(parsed.segments)
+      ? parsed.segments.filter((segment): segment is string => typeof segment === "string" && segment.trim().length > 0).slice(0, 40)
+      : [];
     return {
       theme: parsed.theme === "light" ? "light" : "dark",
       compact: !!parsed.compact,
+      segments,
     };
   } catch {
-    return { theme: "dark", compact: false };
+    return { theme: "dark", compact: false, segments: [] };
   }
 }
 
